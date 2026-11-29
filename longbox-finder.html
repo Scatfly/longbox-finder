@@ -532,6 +532,23 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       comics: run("King in Black", 1, 5, { year: n => n === 1 ? 2020 : 2021, writer: "Donny Cates", artist: "Ryan Stegman" })
     },
     {
+      kind: "series", name: "Secret Wars (2015)", aliases: ["secret wars", "god emperor doom", "god-emperor doom", "secret wars 2015", "battleworld", "hickman secret wars", "doom battleworld"],
+      summary: "Jonathan Hickman's 2015 event. The Marvel multiverse ends and Doom, now God Emperor Doom, rules what's left as Battleworld. 9 issues.",
+      tags: ["doom"],
+      comics: run("Secret Wars", 1, 9, { year: 2015, writer: "Jonathan Hickman", artist: "Esad Ribic" },
+        { 1: "The last incursion ends the Marvel multiverse.", 2: "Welcome to Battleworld, ruled by God Emperor Doom.", 9: "Finale." })
+        .map(c => c.issue === "1" || c.issue === "2" ? Object.assign(c, { key: true }) : c)
+        .concat([trade("Secret Wars", 2016, "Jonathan Hickman", "Esad Ribic", "All 9 issues, collected.")])
+    },
+    {
+      kind: "series", name: "Marvel Super-Heroes Secret Wars (1984)", aliases: ["secret wars 1984", "original secret wars", "marvel super heroes secret wars", "beyonder secret wars"],
+      summary: "The original 1984 event by Jim Shooter. The Beyonder takes heroes and villains to Battleworld, and Doom steals his power. 12 issues.",
+      tags: ["doom"],
+      comics: run("Marvel Super-Heroes Secret Wars", 1, 12, { year: 1984, writer: "Jim Shooter", artist: "Mike Zeck" },
+        { 1: "Heroes and villains are taken to Battleworld.", 8: "Origin of Spider-Man's black costume (the future Venom).", 10: "Doom takes the Beyonder's power.", 12: "Finale." })
+        .map(c => ["1", "8", "10"].includes(c.issue) ? Object.assign(c, { key: true }) : c)
+    },
+    {
       kind: "series", name: "Venom War", aliases: ["venom war 2024"],
       summary: "2024 five-issue event by Al Ewing. Eddie Brock and his son Dylan fight over the Venom symbiote.",
       tags: ["venom"],
@@ -573,7 +590,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
         .concat([{ series: "Spider-Man: Kraven's Last Hunt", issue: "", year: 1987, writer: "J.M. DeMatteis", artist: "Mike Zeck", format: "trade", note: "Collects all six parts." }])
     },
     {
-      kind: "character", name: "Doctor Doom", aliases: ["dr doom", "doom", "victor von doom", "victor doom", "dr victor von doom"],
+      kind: "character", name: "Doctor Doom", aliases: ["dr doom", "doom", "victor von doom", "victor doom", "dr victor von doom", "god emperor doom", "god-emperor doom", "emperor doom"],
       summary: "Victor von Doom, ruler of Latveria and the Fantastic Four's greatest enemy. His key appearances and series, oldest first.",
       tags: ["doom"],
       comics: [
