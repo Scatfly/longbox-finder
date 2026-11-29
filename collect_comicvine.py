@@ -2,7 +2,8 @@
 
 For each character: walk its "Comics" pages (every series it appears in), keep series
 published by Marvel (US), then read the issues the character appears in for each one.
-Run:  py collect_comicvine.py raw.json   (then: py build_data.py raw.json)
+Run:  py collect_comicvine.py raw.json [character ...]   (then: py build_data.py raw.json)
+Naming characters (e.g. "doom") collects only those and keeps the others already in raw.json.
 Takes several minutes; it's gentle on Comic Vine (4 requests at a time).
 """
 import datetime
@@ -15,7 +16,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 CV = "https://comicvine.gamespot.com"
-CHARACTERS = {"jubilee": "/jubilee/4005-4562/", "venom": "/venom/4005-1486/"}
+CHARACTERS = {"jubilee": "/jubilee/4005-4562/", "venom": "/venom/4005-1486/", "doom": "/doctor-doom/4005-1468/"}
 SKIP = re.compile(r"previews|handbook|marvel age|catalog|year in review|wizard|index|encyclopedia|sketchbook", re.I)
 UA = {"User-Agent": "LongboxFinder/1.0 (personal comic catalog)"}
 
@@ -88,9 +89,17 @@ def volume(item):
     return {"name": item["name"], "year": int(m.group(1)), "cv": item["vol"], "deck": deck, "count": item["count"], "issues": issues}
 
 
-def main(dest):
+def main(dest, only=None):
     result = {"collected": datetime.date.today().isoformat(), "out": {}}
+    if only:
+        try:
+            with open(dest, encoding="utf-8") as f:
+                result["out"] = json.load(f).get("out", {})
+        except FileNotFoundError:
+            pass
     for key, base in CHARACTERS.items():
+        if only and key not in only:
+            continue
         items = series_list(base)
         print(f"{key}: {len(items)} series on Comic Vine", flush=True)
         kept = []
@@ -108,4 +117,4 @@ def main(dest):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "raw.json")
+    main(sys.argv[1] if len(sys.argv) > 1 else "raw.json", set(sys.argv[2:]))

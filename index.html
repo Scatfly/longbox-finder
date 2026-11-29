@@ -615,6 +615,29 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
         .concat([{ series: "Spider-Man: Kraven's Last Hunt", issue: "", year: 1987, writer: "J.M. DeMatteis", artist: "Mike Zeck", format: "trade", note: "Collects all six parts." }])
     },
     {
+      kind: "character", name: "Doctor Doom", aliases: ["dr doom", "doom", "victor von doom", "victor doom", "dr victor von doom"],
+      summary: "Victor von Doom, ruler of Latveria and the Fantastic Four's greatest enemy. His key appearances and series, oldest first.",
+      tags: ["doom"],
+      comics: [
+        one("Fantastic Four", 5, 1962, "Stan Lee", "Jack Kirby", "First appearance of Doctor Doom.", true),
+        one("Fantastic Four Annual", 2, 1964, "Stan Lee", "Jack Kirby", "Doom's origin story.", true),
+        one("Fantastic Four", 57, 1966, "Stan Lee", "Jack Kirby", "Doom steals the Silver Surfer's power (#57-60)."),
+        one("Astonishing Tales", 1, 1970, "", "", "Doom gets his own feature."),
+        one("Fantastic Four", 200, 1978, "Marv Wolfman", "Keith Pollard", "Anniversary showdown: Reed vs. Doom."),
+        one("Fantastic Four", 258, 1983, "John Byrne", "John Byrne", "John Byrne's Doom-centred issue in Latveria."),
+        one("Marvel Super-Heroes Secret Wars", 1, 1984, "Jim Shooter", "Mike Zeck", "Doom on Battleworld; he steals the Beyonder's power later in the series.", true),
+        one("Doom 2099", 1, 1993, "John Francis Moore", "Pat Broderick", "First issue of the future Doom's series."),
+        one("Books of Doom", 1, 2006, "Ed Brubaker", "Pablo Raimondi", "Doom's life story in 6 issues."),
+        one("Secret Wars", 1, 2015, "Jonathan Hickman", "Esad Ribic", "God Emperor Doom rules Battleworld.", true),
+        one("Infamous Iron Man", 1, 2016, "Brian Michael Bendis", "Alex Maleev", "Doom tries to be a hero as Iron Man."),
+        one("Doctor Doom", 1, 2019, "Christopher Cantwell", "Salvador Larroca", "First issue of his 2019 solo series."),
+        one("One World Under Doom", 1, 2025, "Ryan North", "R.B. Silva", "Doom, now Sorcerer Supreme, takes over the world."),
+        trade("Doctor Strange and Doctor Doom: Triumph and Torment", 1989, "Roger Stern", "Mike Mignola", "Classic graphic novel: Doom's quest to free his mother's soul."),
+        trade("Emperor Doom", 1987, "David Michelinie", "Bob Hall", "Graphic novel: Doom conquers the world."),
+        trade("Books of Doom", 2006, "Ed Brubaker", "Pablo Raimondi", "The 2006 series, collected.")
+      ]
+    },
+    {
       kind: "character", name: "Jubilee", aliases: ["jubilation lee"],
       summary: "Jubilation Lee, the mall-rat mutant who throws fireworks. Her key appearances and series, oldest first.",
       tags: ["jubilee"],
@@ -712,12 +735,14 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
   const QUICK = [
     ["series", "Wolverine and Jubilee"], ["character", "Jubilee"], ["character", "Venom"],
     ["series", "Maximum Carnage"], ["series", "Venom War"], ["series", "Old Man Logan"],
-    ["character", "Deadpool"], ["character", "Storm"]
+    ["character", "Doctor Doom"], ["character", "Deadpool"], ["character", "Storm"]
   ];
 
   // ---------- Full appearance data (catalog-data.json, collected from Comic Vine) ----------
   let DATA = null;
-  const DATA_CHARS = { jubilee: ["jubilee", "jubilation lee"], venom: ["venom", "eddie brock", "symbiote", "the symbiote"] };
+  const DATA_CHARS = { jubilee: ["jubilee", "jubilation lee"], venom: ["venom", "eddie brock", "symbiote", "the symbiote"],
+    doom: ["doctor doom", "dr doom", "doom", "victor von doom", "victor doom", "dr victor von doom"] };
+  const NAMED_RE = /venom|jubilee|doom/i;   // series titled after one of the data characters
   const appsState = {};   // per character: { open: Set, filter, sort, showAll }
   fetch("catalog-data.json").then(r => r.ok ? r.json() : null)
     .then(d => {
@@ -766,17 +791,17 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     return !y || Math.min(Math.abs(best.y - y), Math.abs(best.start - y)) <= 1 ? best.img : "";
   }
 
-  // Series search over the data: only series named after Venom or Jubilee (so "X-Men" doesn't show a partial run).
+  // Series search over the data: only series named after Venom, Jubilee or Doom (so "X-Men" doesn't show a partial run).
   function dataSeriesMatch(query) {
     if (!DATA) return null;
     const q = norm(query);
     if (!q) return null;
-    const ym = q.match(/\b(19|20)\d{2}\b/);
+    const ym = q.match(/\b(?:19\d{2}|20[0-3]\d)\b/);
     const year = ym ? Number(ym[0]) : null;
-    const base = q.replace(/\b(19|20)\d{2}\b/, "").replace(/\s+/g, " ").trim();
+    const base = q.replace(/\b(?:19\d{2}|20[0-3]\d)\b/, "").replace(/\s+/g, " ").trim();
     const seen = new Set(), vols = [];
     Object.values(DATA.characters).forEach(c => c.volumes.forEach(v => {
-      if (/venom|jubilee/i.test(v.n) && !seen.has(v.cv)) { seen.add(v.cv); vols.push(v); }
+      if (NAMED_RE.test(v.n) && !seen.has(v.cv)) { seen.add(v.cv); vols.push(v); }
     }));
     const STOP = ["the", "of", "and", "a", "an", "vs"];
     const words = base.split(" ").filter(w => w.length > 1 && !STOP.includes(w));
@@ -791,7 +816,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     const v = hits[0];
     current = {
       title: v.n + " (" + v.y + ")",
-      summary: (v.d ? v.d + " " : "") + (v.who && !/venom|jubilee/i.test(v.n)
+      summary: (v.d ? v.d + " " : "") + (v.who && !NAMED_RE.test(v.n)
         ? "The " + v.i.length + " issue" + (v.i.length === 1 ? "" : "s") + " " + v.who.join(" or ") + (v.who.length > 1 ? " appear" : " appears") + " in, listed on Comic Vine."
         : v.i.length + " issue" + (v.i.length === 1 ? "" : "s") + " listed on Comic Vine."),
       comics: volComics(v), source: "Comic Vine data", sourceUrl: "https://comicvine.gamespot.com" + v.cv,
@@ -1001,7 +1026,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     if (DATA) {
       const vs = new Set();
       Object.values(DATA.characters).forEach(c => c.volumes.forEach(v => {
-        if (!/venom|jubilee/i.test(v.n) || vs.has(v.cv) || v.i.length < 2) return;
+        if (!NAMED_RE.test(v.n) || vs.has(v.cv) || v.i.length < 2) return;
         vs.add(v.cv);
         const list = volComics(v), have = list.filter(owned).length;
         const nm = v.n + " (" + v.y + ")";
@@ -1593,7 +1618,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
   // "Generation X #24", "venom issue 3", "wolverine and jubilee 2" -> { base, issue, explicit }
   function splitIssue(query) {
     let raw = query.trim(), year = "";
-    const ym = raw.match(/\s*\(?\b((?:19|20)\d{2})\b\)?\s*$/);
+    const ym = raw.match(/\s*\(?\b(19\d{2}|20[0-3]\d)\b\)?\s*$/);
     if (ym && /#|\bissue\b|\bno\b/i.test(raw.slice(0, ym.index))) { year = ym[1]; raw = raw.slice(0, ym.index); }
     const withYear = b => (b + (year ? " " + year : "")).trim();
     let m = raw.match(/^(.*?)\s*(?:#|\b(?:issue|iss\.?|no\.?|number)\s*#?)\s*(-?\d+(?:\.\d+)?[a-z]?)\s*$/i);
@@ -1621,8 +1646,8 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     const lmExact = lm && (norm(lm.name) === q || lm.aliases.some(a => norm(a) === q));
     if (lm && lmExact) out.push({ name: lm.name, comics: lm.comics, entry: lm });
     if (DATA) {
-      const ym = q.match(/\b(19|20)\d{2}\b/), year = ym ? Number(ym[0]) : null;
-      const b = q.replace(/\b(19|20)\d{2}\b/, "").replace(/\s+/g, " ").trim();
+      const ym = q.match(/\b(?:19\d{2}|20[0-3]\d)\b/), year = ym ? Number(ym[0]) : null;
+      const b = q.replace(/\b(?:19\d{2}|20[0-3]\d)\b/, "").replace(/\s+/g, " ").trim();
       const seen = new Set(), add = cv => { if (seen.has(cv)) return; seen.add(cv); const v = dataVolume(cv); out.push({ name: v.n + " (" + v.y + ")", comics: volComics(v), vol: v }); };
       const exact = [];
       Object.values(DATA.characters).forEach(c => c.volumes.forEach(v => { if (norm(v.n) === b && (!year || v.y === year)) exact.push(v); }));
@@ -1647,7 +1672,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
         note: "Not in Longbox's list for this series, so double-check the issue number. The store links still search for it." };
     }
     const v = cand.vol;
-    const who = v && v.who && !/venom|jubilee/i.test(v.n) ? " " + v.who.join(" and ") + (v.who.length > 1 ? " appear" : " appears") + " in this issue." : "";
+    const who = v && v.who && !NAMED_RE.test(v.n) ? " " + v.who.join(" and ") + (v.who.length > 1 ? " appear" : " appears") + " in this issue." : "";
     current = {
       title: comic.series + " #" + comic.issue,
       summary: (found ? "Issue #" + comic.issue + " of " + cand.name + "." + who : "Issue #" + si.issue + " of " + cand.name + "."),
@@ -1676,7 +1701,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     if (si && !si.explicit && !exactHit && issueSearch(si, query, true)) return;
     // A close-but-not-exact built-in match loses to a series with exactly that name ("generation x" -> the 1994 run).
     if (!exactHit && kind === "series" && DATA) {
-      const ex = issueCandidates(query).filter(cd => cd.vol && norm(cd.vol.n) === q.replace(/\b(19|20)\d{2}\b/, "").trim());
+      const ex = issueCandidates(query).filter(cd => cd.vol && norm(cd.vol.n) === q.replace(/\b(?:19\d{2}|20[0-3]\d)\b/, "").trim());
       if (ex.length) { showDataSeries(ex.map(cd => cd.vol), query); return; }
     }
     const dataHits = !hit && kind === "series" ? dataSeriesMatch(query) : null;

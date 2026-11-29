@@ -13,8 +13,8 @@ from pathlib import Path
 ROOT = Path(__file__).parent
 raw = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 
-NAMES = {"jubilee": "Jubilee", "venom": "Venom"}
-CV_PAGES = {"jubilee": "https://comicvine.gamespot.com/jubilee/4005-4562/", "venom": "https://comicvine.gamespot.com/venom/4005-1486/"}
+NAMES = {"jubilee": "Jubilee", "venom": "Venom", "doom": "Doctor Doom"}
+CV_PAGES = {"jubilee": "https://comicvine.gamespot.com/jubilee/4005-4562/", "venom": "https://comicvine.gamespot.com/venom/4005-1486/", "doom": "https://comicvine.gamespot.com/doctor-doom/4005-1468/"}
 MONTHS = {m: i for i, m in enumerate(["January", "February", "March", "April", "May", "June", "July", "August",
                                       "September", "October", "November", "December"], 1)}
 
