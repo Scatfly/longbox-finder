@@ -317,6 +317,42 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
 .progress { flex-basis: 100%; font-family: var(--mono); font-size: 12px; }
 .source a { color: inherit; }
 
+
+/* Story guide */
+.guide { background: var(--card); border: 2px solid var(--ink); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; margin-bottom: 18px; box-shadow: var(--shadow); }
+.guide-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 12px; }
+.guide-head h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 26px; letter-spacing: .5px; line-height: 1; }
+.guide .bar { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; }
+.guide .bar.big { height: 10px; }
+.guide .bar i { display: block; height: 100%; background: var(--own); }
+.guide-next { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 12px; align-items: start; background: var(--paper); border-radius: 10px; padding: 10px 12px; border: 1.5px dashed var(--line); }
+.guide-next > b { grid-column: 1 / -1; }
+.gtext { display: grid; gap: 3px; min-width: 0; }
+.gtext b { font-size: 14px; line-height: 1.3; }
+.gtext .tip { font-size: 13px; }
+.gtext .credits { font-size: 12px; color: var(--muted); }
+.gtext .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.gacts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 4px; }
+.guide-next .gacts .btn { padding: 6px 12px; }
+.guide-next .btn.on { background: var(--yellow); border-color: #15171c; color: #15171c; }
+.guide-view { justify-self: start; }
+.gsec { border-top: 1.5px solid var(--line); padding-top: 8px; }
+.gsec > summary { cursor: pointer; list-style: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 4px 0; }
+.gsec > summary::-webkit-details-marker { display: none; }
+.gsec > summary .gtitle { font-weight: 800; font-size: 15px; }
+.gsec > summary .gtitle::before { content: "▸ "; color: var(--muted); }
+.gsec[open] > summary .gtitle::before { content: "▾ "; }
+.gsec > summary .bar { grid-column: 1 / -1; }
+.gsec > summary .pc { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.glist { display: grid; gap: 0; }
+.grow { display: grid; grid-template-columns: 22px 48px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.glist .grow:first-child { border-top: 0; }
+.grow .gnum { font-family: var(--mono); font-size: 12px; color: var(--muted); padding-top: 2px; text-align: right; }
+.grow.mine .gnum { color: var(--own); font-weight: 700; }
+.ownchip { border: 1.5px solid var(--line); background: var(--card); border-radius: 999px; padding: 4px 12px; font-weight: 700; font-size: 12.5px; cursor: pointer; color: var(--ink); }
+.ownchip.on { background: var(--own); border-color: var(--own); color: #fff; }
+.section-label { font-family: var(--display); font-weight: 400; font-size: 24px; letter-spacing: .5px; margin: 6px 0 10px; }
+.prog .pn.linkbtn { text-align: left; padding: 0; font-size: 13.5px; }
 .foot { margin-top: 36px; color: var(--muted); font-size: 12.5px; max-width: 80ch; }
 </style>
 
@@ -754,12 +790,12 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       coverIdx = new Map();
       Object.values(DATA.characters).forEach(ch => ch.volumes.forEach(v => v.i.forEach(([num, date, , img]) => {
         if (!img) return;
-        const k = norm(v.n) + "|" + normIssue(num);
+        const k = sname(v.n) + "|" + normIssue(num);
         if (!coverIdx.has(k)) coverIdx.set(k, []);
         coverIdx.get(k).push({ y: yearIn(date) || v.y, start: v.y, img: coverUrl(img) });
       })));
     }
-    const list = coverIdx.get(norm(c.series) + "|" + normIssue(c.issue));
+    const list = coverIdx.get(sname(c.series) + "|" + normIssue(c.issue));
     if (!list) return "";
     const y = Number(c.year) || 0;
     const best = list.slice().sort((a, b) => Math.min(Math.abs(a.y - y), Math.abs(a.start - y)) - Math.min(Math.abs(b.y - y), Math.abs(b.start - y)))[0];
@@ -941,7 +977,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     try { localStorage.setItem(COLL_STORE, JSON.stringify(coll)); } catch (e) {}
     const n = $("collCount"); if (n) n.textContent = coll.length ? String(coll.length) : "";
   }
-  const owned = c => { const k = keyOf(c); return coll.some(x => keyOf(x) === k); };
+  const owned = c => coll.some(x => sameComic(x, c));
   function addOwned(c, extra) {
     if (owned(c)) return;
     coll.push(Object.assign({
@@ -951,7 +987,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     }, extra || {}));
     saveColl();
   }
-  function removeOwned(c) { const k = keyOf(c); coll = coll.filter(x => keyOf(x) !== k); saveColl(); }
+  function removeOwned(c) { coll = coll.filter(x => !sameComic(x, c)); saveColl(); }
   function toggleOwned(c) { owned(c) ? removeOwned(c) : addOwned(c); }
   const money = n => "$" + (Number(n) || 0).toFixed(2);
   const issueNum = s => { const m = String(s || "").match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : 1e9; };
@@ -992,6 +1028,10 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
   // Series completion: built-in series and Venom/Jubilee-titled series from the data.
   function progressRows() {
     const rows = [], seen = new Set();
+    Object.entries(GUIDES).forEach(([k, g]) => {
+      const list = guideAll(g), have = list.filter(owned).length;
+      if (have) rows.push({ name: g.name + " story guide", have, total: list.length, comics: list, guide: g.name });
+    });
     CATALOG.filter(e => e.kind === "series").forEach(e => {
       const singles = e.comics.filter(c => c.format === "single");
       if (!singles.length) return;
@@ -1008,7 +1048,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
         if (have && !seen.has(norm(nm)) && !seen.has(norm(v.n))) rows.push({ name: nm, have, total: list.length, comics: list });
       }));
     }
-    return rows.sort((a, b) => b.have / b.total - a.have / a.total || a.name.localeCompare(b.name));
+    return rows.sort((a, b) => !!b.guide - !!a.guide || b.have / b.total - a.have / a.total || a.name.localeCompare(b.name));
   }
 
   // Small cover for collection rows; tap to see it big. Falls back to a colored tile with the issue number.
@@ -1135,7 +1175,12 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
         // Series cover: your first owned issue that has one, else the first issue that does.
         const mine = r.comics.filter(owned);
         const pick = mine.find(c => coverOf(c)) || r.comics.find(c => coverOf(c)) || r.comics[0];
-        row.append(coverThumb(pick), el("span", "pn", r.name), el("span", "pc", r.have + " of " + r.total));
+        let nameEl = el("span", "pn", r.name);
+        if (r.guide) {
+          nameEl = el("button", "pn linkbtn", r.name); nameEl.type = "button";
+          nameEl.addEventListener("click", () => { showView("find"); search(r.guide, "character"); });
+        }
+        row.append(coverThumb(pick), nameEl, el("span", "pc", r.have + " of " + r.total));
         const bar = el("div", "bar"); const fill = el("i"); fill.style.width = Math.round(100 * r.have / r.total) + "%"; bar.append(fill);
         row.append(bar);
         pl.append(row);
@@ -1289,6 +1334,9 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
   const label = c => c.series + (c.issue ? " #" + c.issue : "") + (c.year ? " (" + c.year + ")" : "");
   const queryFor = c => c.issue ? c.series + " #" + c.issue + " " + (c.year || "") : c.series + " " + (c.format === "omnibus" ? "omnibus" : "trade paperback");
   const keyOf = c => [c.series, c.issue, c.year, c.format].join("|").toLowerCase();
+  const sname = s => norm(String(s || "")).replace(/^the /, "");
+  const sameComic = (a, b) => sname(a.series) === sname(b.series) && normIssue(a.issue) === normIssue(b.issue) &&
+    (a.format || "single") === (b.format || "single") && (!a.year || !b.year || Math.abs(Number(a.year) - Number(b.year)) <= 1);
 
   // ---------- State ----------
   let mode = "series";
@@ -1669,6 +1717,240 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     return wrap;
   }
 
+  // ---------- Story guides: the comics to read, in order, to follow a character's whole story ----------
+  // Every single issue here was checked against the Comic Vine data (the character appears in it).
+  const GUIDES = {
+    jubilee: {
+      name: "Jubilee",
+      intro: "Follow Jubilee from her first mall-rat appearance to today, in reading order.",
+      sections: [
+        { title: "First appearances", blurb: "How Jubilee arrives, and how her partnership with Wolverine begins.", comics: [
+          one("Uncanny X-Men", 244, 1989, "Chris Claremont", "Marc Silvestri", "First appearance. She meets the X-Men's women at a mall and secretly follows them home.", true),
+          one("Uncanny X-Men", 251, 1989, "Chris Claremont", "Marc Silvestri", "Jubilee frees Wolverine after the Reavers crucify him. Their partnership begins.", true),
+          one("Uncanny X-Men", 257, 1990, "Chris Claremont", "Jim Lee", "With Wolverine in the Lady Mandarin story."),
+          one("Uncanny X-Men", 268, 1990, "Chris Claremont", "Jim Lee", "“Madripoor Knights”: a classic Jubilee and Wolverine issue.")
+        ] },
+        { title: "Backstory & lore", blurb: "The issues that change who Jubilee is: new teams, losing her powers, becoming a mother and a teacher.", comics: [
+          one("Generation X", 1, 1994, "Scott Lobdell", "Chris Bachalo", "Jubilee joins Generation X at the Massachusetts Academy.", true),
+          one("Generation X", 75, 2001, "", "", "The original Generation X comes to an end."),
+          one("Jubilee", 1, 2004, "Robert Kirkman", "Derec Aucoin", "Her first solo series: a new life in Los Angeles."),
+          one("New Warriors", 1, 2007, "Kevin Grevioux", "", "Without her powers after M-Day, Jubilee becomes Wondra."),
+          one("X-Men", 1, 2013, "Brian Wood", "Olivier Coipel", "Jubilee comes home with baby Shogo, whom she adopts.", true),
+          one("Generation X", 1, 2017, "Christina Strain", "Amilcar Pinna", "Jubilee becomes a teacher to a new class."),
+          one("Excalibur", 1, 2019, "Tini Howard", "Marcus To", "Life on Krakoa with the new Excalibur.")
+        ] },
+        { title: "Major events", blurb: "The big crossovers and turning points she's part of, oldest first.", comics: [
+          one("Uncanny X-Men", 271, 1990, "Chris Claremont", "Jim Lee", "X-Tinction Agenda: the X-Men in Genosha."),
+          one("X-Men", 25, 1993, "Fabian Nicieza", "Andy Kubert", "Fatal Attractions: Magneto tears the adamantium out of Wolverine.", true),
+          one("Uncanny X-Men", 316, 1994, "Scott Lobdell", "", "Phalanx Covenant: Generation Next, Part 1. Jubilee is taken by the Phalanx."),
+          one("X-Men", 36, 1994, "Fabian Nicieza", "Andy Kubert", "Generation Next, Part 2."),
+          one("Uncanny X-Men", 317, 1994, "Scott Lobdell", "", "Generation Next, Part 3."),
+          one("X-Men", 37, 1994, "Fabian Nicieza", "Andy Kubert", "Generation Next, Part 4. Leads straight into Generation X #1."),
+          one("X-Men", 1, 2010, "Victor Gischler", "Paco Medina", "Curse of the Mutants, Part 1: Jubilee is infected and turned into a vampire.", true),
+          one("X-Men", 2, 2010, "Victor Gischler", "Paco Medina", "Curse of the Mutants, Part 2."),
+          one("X-Men", 6, 2011, "Victor Gischler", "Paco Medina", "Curse of the Mutants, conclusion."),
+          one("Wolverine and Jubilee", 1, 2011, "Kathryn Immonen", "Phil Noto", "The aftermath: Jubilee learns to live as a vampire. 4 issues."),
+          one("X-Men: Blood Hunt - Jubilee", 1, 2024, "Preeti Chhibber", "", "Blood Hunt: her vampire past comes back."),
+          one("Jubilee: Deadly Reunion", 1, 2026, "", "", "2026 one-shot."),
+          one("Tomb of Apocalypse", 1, 2026, "", "", "Jubilee with Wolverine, Shatterstar and Rictor. 4 issues.")
+        ] }
+      ]
+    },
+    venom: {
+      name: "Venom",
+      intro: "From the black costume on Battleworld to Eddie Brock, Carnage, Knull and beyond, in reading order.",
+      sections: [
+        { title: "First appearances", blurb: "The symbiote's arrival as Spider-Man's black costume, and the birth of Venom.", comics: [
+          one("Amazing Spider-Man", 252, 1984, "Tom DeFalco", "Ron Frenz", "The black costume's first appearance in Amazing Spider-Man.", true),
+          one("Marvel Super-Heroes Secret Wars", 8, 1984, "Jim Shooter", "Mike Zeck", "Origin of the black costume: Spider-Man finds it on Battleworld.", true),
+          one("Amazing Spider-Man", 258, 1984, "Tom DeFalco", "Ron Frenz", "Reed Richards reveals the costume is a living alien."),
+          one("Web of Spider-Man", 1, 1985, "", "", "Spider-Man rejects the symbiote in a church bell tower."),
+          one("Amazing Spider-Man", 299, 1988, "David Michelinie", "Todd McFarlane", "First cameo of Venom (Eddie Brock).", true),
+          one("Amazing Spider-Man", 300, 1988, "David Michelinie", "Todd McFarlane", "First full appearance of Venom, and Eddie Brock's origin.", true),
+          one("Amazing Spider-Man", 315, 1989, "David Michelinie", "Todd McFarlane", "Venom returns.")
+        ] },
+        { title: "Backstory & lore", blurb: "Carnage, the solo years, Agent Venom and the true history of the symbiotes.", comics: [
+          one("Amazing Spider-Man", 361, 1992, "David Michelinie", "Mark Bagley", "First full appearance of Carnage, Venom's offspring.", true),
+          one("Venom: Lethal Protector", 1, 1993, "David Michelinie", "Mark Bagley", "First solo series: Venom becomes an antihero in San Francisco.", true),
+          one("Amazing Spider-Man", "654.1", 2011, "", "", "Flash Thompson becomes Agent Venom.", true),
+          one("Venom", 1, 2011, "Rick Remender", "Tony Moore", "Agent Venom's first series."),
+          one("Venom", 1, 2018, "Donny Cates", "Ryan Stegman", "Donny Cates begins: the dark history of the symbiotes."),
+          one("Venom", 3, 2018, "Donny Cates", "Ryan Stegman", "First full appearance of Knull, god of the symbiotes.", true)
+        ] },
+        { title: "Major events", blurb: "The big symbiote events, oldest first.", comics: [
+          one("Spider-Man Unlimited", 1, 1993, "Tom DeFalco", "Ron Lim", "Maximum Carnage, Part 1: Venom and Spider-Man against Carnage.", true),
+          one("Absolute Carnage", 1, 2019, "Donny Cates", "Ryan Stegman", "Carnage hunts everyone who ever wore a symbiote."),
+          one("King in Black", 1, 2021, "Donny Cates", "Ryan Stegman", "Knull and his symbiote army invade Earth.", true),
+          one("Venom War", 1, 2024, "Al Ewing", "Iban Coello", "Eddie Brock and his son Dylan fight over the symbiote.")
+        ] }
+      ]
+    },
+    doom: {
+      name: "Doctor Doom",
+      intro: "Victor von Doom from his first appearance to ruling the world, in reading order.",
+      sections: [
+        { title: "First appearances", blurb: "Doom's early Lee and Kirby clashes with the Fantastic Four.", comics: [
+          one("Fantastic Four", 5, 1962, "Stan Lee", "Jack Kirby", "First appearance of Doctor Doom.", true),
+          one("Fantastic Four", 6, 1962, "Stan Lee", "Jack Kirby", "Doom teams up with the Sub-Mariner."),
+          one("Fantastic Four", 10, 1963, "Stan Lee", "Jack Kirby", "Doom swaps bodies with Reed Richards."),
+          one("Fantastic Four", 16, 1963, "Stan Lee", "Jack Kirby", "The Micro-World of Doctor Doom, with Ant-Man.")
+        ] },
+        { title: "Backstory & lore", blurb: "His origin, his kingdom of Latveria and his mother's fate.", comics: [
+          one("Fantastic Four Annual", 2, 1964, "Stan Lee", "Jack Kirby", "The Fantastic Origin of Doctor Doom.", true),
+          one("Fantastic Four", 84, 1969, "Stan Lee", "Jack Kirby", "The FF visit Latveria, Doom's kingdom (#84-87)."),
+          one("Astonishing Tales", 1, 1970, "", "", "Doom's own solo feature begins."),
+          one("Fantastic Four", 258, 1983, "John Byrne", "John Byrne", "A look at Doom's life in Latveria."),
+          trade("Doctor Strange and Doctor Doom: Triumph and Torment", 1989, "Roger Stern", "Mike Mignola", "Doom's quest to free his mother's soul."),
+          one("Books of Doom", 1, 2006, "Ed Brubaker", "Pablo Raimondi", "Doom's whole life story, from childhood. 6 issues.", true)
+        ] },
+        { title: "Major events", blurb: "The stories where Doom changes the Marvel Universe, oldest first.", comics: [
+          one("Fantastic Four", 57, 1966, "Stan Lee", "Jack Kirby", "Doom steals the Silver Surfer's power (#57-60)."),
+          one("Fantastic Four", 200, 1978, "Marv Wolfman", "Keith Pollard", "Reed and Doom's anniversary showdown."),
+          one("Marvel Super-Heroes Secret Wars", 1, 1984, "Jim Shooter", "Mike Zeck", "Secret Wars begins on Battleworld.", true),
+          one("Marvel Super-Heroes Secret Wars", 10, 1985, "Jim Shooter", "Mike Zeck", "Doom takes the Beyonder's power.", true),
+          one("Fantastic Four", 68, 2003, "Mark Waid", "Mike Wieringo", "Unthinkable, Part 1: Doom turns to dark magic."),
+          one("Fantastic Four", 500, 2003, "Mark Waid", "Mike Wieringo", "Unthinkable concludes."),
+          one("Doomwar", 1, 2010, "Jonathan Maberry", "", "Doom invades Wakanda."),
+          one("Secret Wars", 1, 2015, "Jonathan Hickman", "Esad Ribic", "The multiverse ends and God Emperor Doom rules Battleworld.", true),
+          one("Infamous Iron Man", 1, 2016, "Brian Michael Bendis", "Alex Maleev", "Doom tries to be a hero as Iron Man."),
+          one("Doctor Doom", 1, 2019, "Christopher Cantwell", "Salvador Larroca", "His 2019 solo series."),
+          one("One World Under Doom", 1, 2025, "Ryan North", "R.B. Silva", "Doom takes over the world.", true)
+        ] }
+      ]
+    }
+  };
+  const guideState = {};   // per character: { view: "sections" | "timeline", open: Set of section indexes }
+  // Month-accurate order from the Comic Vine cover dates (year * 12 + month); falls back to mid-year.
+  const MONTH_N = { january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12 };
+  let dateIdx = null;
+  function releaseOrder(c) {
+    const y = Number(c.year) || 0;
+    if (DATA && c.format === "single") {
+      if (!dateIdx) {
+        dateIdx = new Map();
+        Object.values(DATA.characters).forEach(ch => ch.volumes.forEach(v => v.i.forEach(([num, date]) => {
+          const m = String(date || "").match(/([A-Za-z]+)[^0-9]*(?:\d{1,2},\s*)?(\d{4})/);
+          if (!m || !MONTH_N[m[1].toLowerCase()]) return;
+          const k = sname(v.n) + "|" + normIssue(num);
+          if (!dateIdx.has(k)) dateIdx.set(k, []);
+          dateIdx.get(k).push(Number(m[2]) * 12 + MONTH_N[m[1].toLowerCase()]);
+        })));
+      }
+      const hits = (dateIdx.get(sname(c.series) + "|" + normIssue(c.issue)) || []).filter(o => Math.abs(Math.floor((o - 1) / 12) - y) <= 1);
+      if (hits.length) return hits.sort((a, b) => Math.abs(a / 12 - y) - Math.abs(b / 12 - y))[0];
+    }
+    return y * 12 + 6.5;
+  }
+  const guideAll = g => g.sections.flatMap(s => s.comics);
+  const inPullList = c => pull.some(p => sameComic(p, c));
+  function togglePullFor(c) {
+    if (inPullList(c)) pull = pull.filter(p => !sameComic(p, c)); else pull.push(c);
+    savePull();
+  }
+
+  function guideBox(key) {
+    const g = GUIDES[key];
+    if (!g) return null;
+    const all = guideAll(g);
+    const st = guideState[key] || (guideState[key] = { view: "sections", open: null });
+    const box = el("section", "guide");
+    const rerender = () => { renderResults(); renderPull(); };
+
+    const head = el("div", "guide-head");
+    head.append(el("h3", null, g.name + " story guide"));
+    const have = all.filter(owned).length;
+    head.append(el("span", "meta", have + " of " + all.length + " owned"));
+    box.append(head);
+    box.append(el("p", "apps-tip", g.intro + " Mark each comic you own; the guide tracks your progress."));
+    const bar = el("div", "bar big"); const fill = el("i"); fill.style.width = Math.round(100 * have / all.length) + "%"; bar.append(fill);
+    box.append(bar);
+
+    // Next comic to get: the first one, in reading order, that isn't in the collection.
+    const timeline = all.slice().sort((a, b) => releaseOrder(a) - releaseOrder(b));
+    const next = timeline.find(c => !owned(c));
+    const nx = el("div", "guide-next");
+    if (next) {
+      nx.append(coverThumb(next));
+      const t = el("div", "gtext");
+      t.append(el("span", "flabel", "Next to get"), el("b", null, label(next)), el("span", "tip", next.note || ""));
+      const acts = el("div", "gacts");
+      const pb = el("button", "btn" + (inPullList(next) ? " on" : ""), inPullList(next) ? "✓ In pull list" : "+ Pull list"); pb.type = "button";
+      pb.addEventListener("click", () => { togglePullFor(next); rerender(); });
+      const ob = el("button", "btn primary", "I own it"); ob.type = "button";
+      ob.addEventListener("click", () => { addOwned(next); rerender(); });
+      acts.append(pb, ob);
+      t.append(acts);
+      nx.append(t);
+    } else {
+      nx.append(el("b", null, "You own every comic in the " + g.name + " story guide. Nice work!"));
+    }
+    box.append(nx);
+
+    // Sections or one timeline
+    const seg = el("div", "seg guide-view");
+    [["sections", "By section"], ["timeline", "Reading order"]].forEach(([v, t]) => {
+      const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-pressed", String(st.view === v));
+      b.addEventListener("click", () => { st.view = v; rerender(); });
+      seg.append(b);
+    });
+    box.append(seg);
+
+    const row = (c, n) => {
+      const mine = owned(c), queued = inPullList(c);
+      const r = el("div", "grow" + (mine ? " mine" : ""));
+      r.append(el("span", "gnum", String(n)), coverThumb(c));
+      const t = el("div", "gtext");
+      const title = el("b", null, label(c));
+      t.append(title);
+      if (c.key || c.format !== "single") {
+        const bd = el("span", "badges");
+        if (c.key) bd.append(el("span", "badge key", "Key"));
+        if (c.format !== "single") bd.append(el("span", "badge trade", "Collected"));
+        t.append(bd);
+      }
+      if (c.note) t.append(el("span", "tip", c.note));
+      const cr = [c.writer, c.artist].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" / ");
+      if (cr) t.append(el("span", "credits", cr));
+      const acts = el("div", "gacts");
+      const pb = el("button", "linkbtn", queued ? "✓ In pull list" : "+ Pull list"); pb.type = "button";
+      pb.setAttribute("aria-label", (queued ? "Remove " : "Add ") + label(c) + (queued ? " from" : " to") + " pull list");
+      pb.addEventListener("click", () => { togglePullFor(c); rerender(); });
+      const ob = el("button", "ownchip" + (mine ? " on" : ""), mine ? "✓ Owned" : "I own this"); ob.type = "button";
+      ob.setAttribute("aria-pressed", String(mine));
+      ob.addEventListener("click", () => { mine ? removeOwned(c) : addOwned(c); rerender(); });
+      acts.append(pb, ob);
+      t.append(acts);
+      r.append(t);
+      return r;
+    };
+
+    if (st.view === "timeline") {
+      const list = el("div", "glist");
+      timeline.forEach((c, i) => list.append(row(c, i + 1)));
+      box.append(list);
+    } else {
+      // Open the section holding the next comic by default; remember what the viewer opens or closes.
+      if (!st.open) st.open = new Set([Math.max(0, g.sections.findIndex(s => next && s.comics.includes(next)))]);
+      let n = 0;
+      g.sections.forEach((s, si) => {
+        const d = el("details", "gsec");
+        d.open = st.open.has(si);
+        d.addEventListener("toggle", () => { d.open ? st.open.add(si) : st.open.delete(si); });
+        const sum = el("summary");
+        const h = s.comics.filter(owned).length;
+        sum.append(el("span", "gtitle", s.title), el("span", "pc", h + " of " + s.comics.length));
+        const sb = el("div", "bar"); const sf = el("i"); sf.style.width = Math.round(100 * h / s.comics.length) + "%"; sb.append(sf);
+        sum.append(sb);
+        d.append(sum, el("p", "apps-tip", s.blurb));
+        const list = el("div", "glist");
+        s.comics.forEach(c => list.append(row(c, ++n)));
+        d.append(list);
+        box.append(d);
+      });
+    }
+    return box;
+  }
+
   function renderResults() {
     const root = $("results");
     root.replaceChildren();
@@ -1727,6 +2009,11 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     }
     root.append(tb);
 
+    if (c.kind === "character") {
+      const gk = dataCharKey(c.query) || dataCharKey(c.title);
+      const gb = gk ? guideBox(gk) : null;
+      if (gb) { root.append(gb); root.append(el("h3", "section-label", "Key comics")); }
+    }
     const grid = el("div", "grid");
     c.comics.forEach(x => grid.append(comicCard(x)));
     root.append(grid);
