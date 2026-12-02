@@ -320,7 +320,8 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
 .editor label, .manual-add label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
 .editor input, .editor select, .editor textarea, .manual-add input, .manual-add select { border: 1.5px solid var(--line); border-radius: 6px; padding: 7px 9px; background: var(--card); min-width: 0; }
 .editor .wide { grid-column: 1 / -1; }
-.editor .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); }
+.editor .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink);
+  position: static; width: auto; height: auto; border: 0; border-radius: 0; background: none; font-weight: 700; }
 .editor .acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
 .manual-add { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; align-items: end; }
 .btn.danger { border-color: #c0392b; color: #c0392b; }
@@ -373,6 +374,29 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
 .ownchip.on { background: var(--own); border-color: var(--own); color: #fff; }
 .section-label { font-family: var(--display); font-weight: 400; font-size: 24px; letter-spacing: .5px; margin: 6px 0 10px; }
 .prog .pn.linkbtn { text-align: left; padding: 0; font-size: 13.5px; }
+
+/* Price sheet and bundles */
+.sheet { border: 2px solid var(--ink); padding: 18px; border-radius: 12px; background: var(--card); color: var(--ink); width: min(92vw, 420px); max-height: 90vh; box-shadow: var(--shadow); }
+.sheet::backdrop { background: rgba(0,0,0,.55); }
+.sheet form { display: grid; gap: 12px; }
+.sheet h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 26px; letter-spacing: .5px; line-height: 1; }
+.sheet .sub { font-weight: 700; font-size: 14px; margin-top: -6px; }
+.sheet label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.sheet label.opt { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.sheet label.opt input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--own); }
+.sheet input:not([type=radio]):not([type=checkbox]), .sheet select { border: 1.5px solid var(--line); border-radius: 6px; padding: 9px 10px; background: var(--paper); color: var(--ink); font-size: 16px; min-width: 0; }
+.sheet .ind { margin-left: 28px; }
+.sheet .lotbox { display: grid; gap: 10px; }
+.sheet .picks { max-height: 38vh; overflow: auto; display: grid; gap: 8px; border: 1.5px solid var(--line); border-radius: 8px; padding: 10px; background: var(--paper); }
+.sheet .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+.sheet .acts .danger { margin-right: auto; }
+.sheet [hidden], .editor [hidden] { display: none !important; }
+.lotchip { background: var(--chip); border-radius: 4px; padding: 1px 6px; }
+.lotrow { display: flex; gap: 12px; align-items: start; justify-content: space-between; border-top: 1px solid var(--line); padding-top: 10px; }
+.lotrow:first-of-type { border-top: 0; padding-top: 0; }
+.lottext { display: grid; gap: 3px; min-width: 0; font-size: 13px; }
+.lottext span { color: var(--muted); }
+.coll-group > .grpbtn { display: block; padding: 8px 14px 0; font-size: 12.5px; text-align: left; }
 
 /* Phone version additions */
 .keypanel { background: var(--card); border: 2px solid var(--ink); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
@@ -958,7 +982,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
         };
         sync();
         b.addEventListener("refresh", sync);
-        b.addEventListener("click", () => { if (tapMode === "own") toggleOwned(cm); else toggleQuiet(cm); sync(); });
+        b.addEventListener("click", () => { if (tapMode === "own") { if (owned(cm)) removeOwned(cm); else ownWithPrice(cm, sync); } else toggleQuiet(cm); sync(); });
         wrap.append(b);
       });
       const links = el("div", "apps-links");
@@ -1032,6 +1056,143 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
   function removeOwned(c) { coll = coll.filter(x => !sameComic(x, c)); saveColl(); }
   function toggleOwned(c) { owned(c) ? removeOwned(c) : addOwned(c); }
   const money = n => "$" + (Number(n) || 0).toFixed(2);
+
+  // ---------- Bundles: several comics bought as one purchase for one price ----------
+  // Each comic in a bundle carries lot (id), lotName and lotPaid (the bundle's total), so sync needs nothing extra.
+  function lots() {
+    const m = new Map();
+    coll.forEach(x => {
+      if (!x.lot) return;
+      if (!m.has(x.lot)) m.set(x.lot, { id: x.lot, name: x.lotName || "Bundle", paid: x.lotPaid || "", items: [] });
+      m.get(x.lot).items.push(x);
+    });
+    return m;
+  }
+  function setLot(items, id, name, paid) { items.forEach(x => { x.lot = id; x.lotName = name; x.lotPaid = paid; x.paid = ""; }); }
+  function clearLot(x) { delete x.lot; delete x.lotName; delete x.lotPaid; }
+  const newLotId = () => "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  // What one comic cost: its own price, or its share of the bundle.
+  const costOf = (x, L) => x.lot ? (parseFloat(x.lotPaid) || 0) / (((L || lots()).get(x.lot) || { items: [x] }).items.length) : (parseFloat(x.paid) || 0);
+  const totalSpent = () => coll.reduce((s, x) => s + (x.lot ? 0 : parseFloat(x.paid) || 0), 0) +
+    [...lots().values()].reduce((s, l) => s + (parseFloat(l.paid) || 0), 0);
+  const lotText = l => l.name + " · " + money(l.paid) + " for " + l.items.length + (l.items.length === 1 ? " comic" : " comics");
+
+  const moneyInput = () => { const i = el("input"); i.type = "number"; i.min = "0"; i.step = "0.01"; i.inputMode = "decimal"; i.placeholder = "0.00"; return i; };
+  function sheet() {
+    let d = $("buySheet");
+    if (!d) {
+      d = el("dialog", "sheet"); d.id = "buySheet";
+      d.addEventListener("click", e => { if (e.target === d) d.close(); }); // tap outside to close
+      document.body.append(d);
+    }
+    d.replaceChildren();
+    return d;
+  }
+  function openSheet(d, focusEl) {
+    if (d.showModal) { if (!d.open) d.showModal(); } else d.setAttribute("open", "");
+    if (focusEl) setTimeout(() => focusEl.focus(), 30);
+  }
+  const refreshColl = () => { const v = $("collectionView"); if (v && !v.hidden) renderCollection(); };
+
+  // Mark a comic owned, then ask what it cost (on its own, or as part of a bundle).
+  let lastLot = null;   // the bundle picked last time, offered first next time (handy when marking a whole lot)
+  function ownWithPrice(c, after) {
+    if (owned(c)) return;
+    addOwned(c);
+    if (after) after();
+    askPaid(c, after);
+  }
+  function askPaid(c, after) {
+    const x = coll.find(y => sameComic(y, c));
+    if (!x) return;
+    const L = lots();
+    const d = sheet();
+    const f = el("form");
+    f.append(el("h3", null, "What did you pay?"), el("div", "sub", label(c)));
+    const radio = text => { const l = el("label", "opt"); const r = el("input"); r.type = "radio"; r.name = "buyMode"; l.append(r, el("span", null, text)); return [l, r]; };
+    const [l1, r1] = radio("Bought on its own");
+    const priceL = el("label", "ind", "Price paid ($)"); const price = moneyInput(); priceL.append(price);
+    const [l2, r2] = radio("Part of a bundle (one price for several comics)");
+    const lotBox = el("div", "ind lotbox");
+    const selL = el("label", null, "Bundle"); const sel = el("select");
+    L.forEach(l => { const o = el("option", null, lotText(l)); o.value = l.id; sel.append(o); });
+    const on = el("option", null, "New bundle…"); on.value = "new"; sel.append(on);
+    selL.append(sel);
+    const nameL = el("label", null, "Bundle name"); const nm = el("input"); nm.value = c.series + " lot"; nameL.append(nm);
+    const totL = el("label", null, "Total paid for the whole bundle ($)"); const tot = moneyInput(); totL.append(tot);
+    lotBox.append(selL, nameL, totL, el("div", "tip", "You can add the other comics from the bundle as you mark them owned."));
+    if (lastLot && L.has(lastLot)) { r2.checked = true; sel.value = lastLot; } else { r1.checked = true; sel.value = L.size ? [...L.keys()].pop() : "new"; }
+    const upd = () => { priceL.hidden = !r1.checked; lotBox.hidden = !r2.checked; nameL.hidden = totL.hidden = sel.value !== "new"; };
+    [r1, r2].forEach(r => r.addEventListener("change", () => { upd(); (r1.checked ? price : sel.value === "new" ? tot : sel).focus(); }));
+    sel.addEventListener("change", upd);
+    upd();
+    const acts = el("div", "acts");
+    const skip = el("button", "btn", "Skip"); skip.type = "button"; skip.addEventListener("click", () => d.close());
+    const save = el("button", "btn primary", "Save"); save.type = "submit";
+    acts.append(skip, save);
+    f.append(l1, priceL, l2, lotBox, acts);
+    f.addEventListener("submit", e => {
+      e.preventDefault();
+      if (r1.checked) { clearLot(x); x.paid = price.value; }
+      else if (sel.value === "new") { const id = newLotId(); setLot([x], id, nm.value.trim() || c.series + " lot", tot.value); lastLot = id; }
+      else { const l = L.get(sel.value); setLot([x], l.id, l.name, l.paid); lastLot = l.id; }
+      saveColl(); d.close();
+      if (after) after();
+      refreshColl();
+    });
+    d.append(f);
+    openSheet(d, r1.checked ? price : sel);
+  }
+
+  // Group comics you already own into one purchase (or edit an existing bundle).
+  function groupSheet(candidates, lot) {
+    const d = sheet();
+    const f = el("form");
+    f.append(el("h3", null, lot ? "Edit bundle" : "Group as one purchase"),
+      el("div", "sub", "Tick the comics that came together and enter the total you paid."));
+    const picks = el("div", "picks");
+    const boxes = candidates.map(x => {
+      const l = el("label", "opt"); const cb = el("input"); cb.type = "checkbox";
+      cb.checked = lot ? x.lot === lot.id : true;
+      l.append(cb, el("span", null, label(x) + (x.lot && (!lot || x.lot !== lot.id) ? " (in " + (x.lotName || "another bundle") + ")" : "")));
+      picks.append(l);
+      return [x, cb];
+    });
+    // Start from the bundle being edited, or one some of these comics are already in.
+    const inLot = candidates.find(x => x.lot);
+    const pre = lot || (inLot && lots().get(inLot.lot));
+    const nameL = el("label", null, "Bundle name"); const nm = el("input");
+    nm.value = pre ? pre.name : (candidates[0] ? candidates[0].series + " lot" : "Bundle"); nameL.append(nm);
+    const totL = el("label", null, "Total paid ($)"); const tot = moneyInput(); tot.value = pre ? pre.paid : ""; totL.append(tot);
+    const msg = el("div", "tip"); msg.setAttribute("role", "status");
+    const acts = el("div", "acts");
+    if (lot) {
+      const un = el("button", "btn danger", "Ungroup"); un.type = "button";
+      un.addEventListener("click", () => {
+        if (un.dataset.confirm !== "1") { un.dataset.confirm = "1"; un.textContent = "Tap again to ungroup"; return; }
+        lot.items.forEach(clearLot); saveColl(); d.close(); collState.msg = "Ungrouped " + lot.name + "."; refreshColl();
+      });
+      acts.append(un);
+    }
+    const cancel = el("button", "btn", "Cancel"); cancel.type = "button"; cancel.addEventListener("click", () => d.close());
+    const save = el("button", "btn primary", "Save"); save.type = "submit";
+    acts.append(cancel, save);
+    f.append(picks, nameL, totL, msg, acts);
+    f.addEventListener("submit", e => {
+      e.preventDefault();
+      const chosen = boxes.filter(([, cb]) => cb.checked).map(([x]) => x);
+      if (!chosen.length) { msg.textContent = "Tick at least one comic."; return; }
+      const id = lot ? lot.id : newLotId();
+      if (lot) lot.items.filter(x => !chosen.includes(x)).forEach(clearLot);
+      const name = nm.value.trim() || "Bundle";
+      setLot(chosen, id, name, tot.value);
+      saveColl(); d.close();
+      collState.msg = "Saved " + name + ": " + money(tot.value) + " for " + chosen.length + (chosen.length === 1 ? " comic." : " comics.");
+      refreshColl();
+    });
+    d.append(f);
+    openSheet(d, tot);
+  }
   const issueNum = s => { const m = String(s || "").match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : 1e9; };
 
   async function saveFile(filename, text, type) {
@@ -1051,7 +1212,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
   }
   const backupText = () => JSON.stringify({ app: "Longbox Finder", saved: new Date().toISOString(), collection: coll, pullList: pull }, null, 1);
   function csvText() {
-    const cols = ["series", "issue", "year", "format", "key", "grade", "graded", "paid", "added", "notes"];
+    const cols = ["series", "issue", "year", "format", "key", "grade", "graded", "paid", "lotName", "lotPaid", "added", "notes"];
     const esc = v => { const s = String(v == null ? "" : v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     return [cols.join(",")].concat(coll.map(x => cols.map(c => esc(x[c])).join(","))).join("\n");
   }
@@ -1133,7 +1294,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     head.append(el("span", "meta", syncToken() ? "Syncing between your devices through your GitHub account." : "Saved on this device. Turn on sync below to share it between your phone and computer."));
     root.append(head);
 
-    const spent = coll.reduce((s, x) => s + (parseFloat(x.paid) || 0), 0);
+    const spent = totalSpent();
     const stats = el("div", "coll-stats");
     [[coll.length, "comics"], [new Set(coll.map(x => x.series)).size, "series"], [coll.filter(x => x.key).length, "key issues"],
      [coll.filter(x => x.graded).length, "graded"], [money(spent), "spent"]].forEach(([n, l]) => {
@@ -1231,6 +1392,25 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       root.append(pp);
     }
 
+    // Bundles (bought together for one price)
+    const LOTS = lots();
+    if (LOTS.size) {
+      const bp = el("div", "coll-panel");
+      bp.append(el("h3", null, "Bought together"));
+      LOTS.forEach(l => {
+        const r = el("div", "lotrow");
+        const t = el("div", "lottext");
+        t.append(el("b", null, l.name), el("span", null, money(l.paid) + " for " + l.items.length + (l.items.length === 1 ? " comic" : " comics") + ": " +
+          l.items.slice().sort((a, b) => a.series.localeCompare(b.series) || issueNum(a.issue) - issueNum(b.issue)).map(label).join(", ")));
+        const ed = el("button", "linkbtn", "Edit"); ed.type = "button";
+        const series = new Set(l.items.map(x => x.series));
+        ed.addEventListener("click", () => groupSheet(coll.filter(x => x.lot === l.id || series.has(x.series)), l));
+        r.append(t, ed);
+        bp.append(r);
+      });
+      root.append(bp);
+    }
+
     // Filter + sort
     const tools = el("div", "coll-tools");
     const q = el("input"); q.type = "search"; q.id = "collFilter"; q.placeholder = "Search your collection"; q.value = collState.q; q.setAttribute("aria-label", "Search your collection");
@@ -1253,7 +1433,8 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       line.append(el("b", null, (x.issue ? "#" + x.issue : (x.format === "omnibus" ? "Omnibus" : "Collected edition")) + (x.year ? " (" + x.year + ")" : "")));
       if (x.key) line.append(el("span", "badge key", "Key"));
       if (x.grade) line.append(el("span", "gchip" + (x.graded ? " slab" : ""), (x.graded ? "CGC " : "") + x.grade.split(" ")[0]));
-      if (x.paid !== "" && x.paid != null) line.append(el("span", "paid", money(x.paid)));
+      if (x.lot) { const ch = el("span", "paid lotchip", "Bundle " + money(costOf(x, LOTS))); ch.title = "Share of " + (x.lotName || "bundle") + " (" + money(x.lotPaid) + " total)"; line.append(ch); }
+      else if (x.paid !== "" && x.paid != null) line.append(el("span", "paid", money(x.paid)));
       const ed = el("button", "linkbtn", collState.edit === k ? "Close" : "Edit"); ed.type = "button";
       ed.addEventListener("click", () => { collState.edit = collState.edit === k ? null : k; drawList(); });
       const val = el("a", "linkbtn", "Check value ↗"); val.href = STORES.ebaySold.url(queryFor(x)); val.target = "_blank"; val.rel = "noopener";
@@ -1269,6 +1450,18 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
         const pl = el("label", null, "Price paid ($)"); const pi = el("input"); pi.type = "number"; pi.min = "0"; pi.step = "0.01"; pi.value = x.paid || "";
         pi.addEventListener("input", () => { x.paid = pi.value; saveColl(); });
         pl.append(pi);
+        const bl = el("label", null, "Bought"); const bs = el("select");
+        const o0 = el("option", null, "On its own"); o0.value = ""; bs.append(o0);
+        LOTS.forEach(l => { const o = el("option", null, "In bundle: " + lotText(l)); o.value = l.id; bs.append(o); });
+        const onew = el("option", null, "New bundle…"); onew.value = "new"; bs.append(onew);
+        bs.value = x.lot || "";
+        pl.hidden = !!x.lot;
+        bs.addEventListener("change", () => {
+          if (bs.value === "new") { bs.value = x.lot || ""; groupSheet(coll.filter(y => y.series === x.series && (!y.lot || y === x)).sort((a, b) => issueNum(a.issue) - issueNum(b.issue))); return; }
+          if (!bs.value) clearLot(x); else { const l = LOTS.get(bs.value); setLot([x], l.id, l.name, l.paid); }
+          saveColl(); renderCollection();
+        });
+        bl.append(bs);
         const cl = el("label", "check"); const cb = el("input"); cb.type = "checkbox"; cb.checked = !!x.graded;
         cb.addEventListener("change", () => { x.graded = cb.checked; saveColl(); });
         cl.append(cb, document.createTextNode("Professionally graded (CGC/CBCS slab)"));
@@ -1284,7 +1477,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
           removeOwned(x); collState.edit = null; collState.msg = "Removed " + label(x) + "."; renderCollection();
         });
         acts.append(done, rm);
-        e.append(gl, pl, cl, nl, acts);
+        e.append(gl, bl, pl, cl, nl, acts);
         it.append(e);
       }
       return it;
@@ -1304,9 +1497,14 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
         groups.forEach((list, name) => {
           const g = el("div", "coll-group");
           const h = el("h3", null, name);
-          const paid = list.reduce((t, x) => t + (parseFloat(x.paid) || 0), 0);
+          const paid = list.reduce((t, x) => t + costOf(x, LOTS), 0);
           h.append(el("span", null, list.length + (list.length === 1 ? " comic" : " comics") + (paid ? " · " + money(paid) : "")));
           g.append(h);
+          if (list.length > 1) {
+            const gb = el("button", "linkbtn grpbtn", "Bought these together? Group as one purchase"); gb.type = "button";
+            gb.addEventListener("click", () => groupSheet(list.slice().sort((a, b) => (Number(a.year) || 0) - (Number(b.year) || 0) || issueNum(a.issue) - issueNum(b.issue))));
+            g.append(gb);
+          }
           list.forEach(x => g.append(itemRow(x)));
           listBox.append(g);
         });
@@ -1315,7 +1513,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       items = items.slice().sort(
         s === "recent" ? (a, b) => String(b.added).localeCompare(String(a.added))
         : s === "year" ? (a, b) => (Number(a.year) || 9999) - (Number(b.year) || 9999) || issueNum(a.issue) - issueNum(b.issue)
-        : s === "paid" ? (a, b) => (parseFloat(b.paid) || 0) - (parseFloat(a.paid) || 0)
+        : s === "paid" ? (a, b) => costOf(b, LOTS) - costOf(a, LOTS)
         : (a, b) => gnum(b) - gnum(a));
       const g = el("div", "coll-group");
       items.forEach(x => { const r = itemRow(x); r.querySelector(".line b").textContent = x.series + " " + r.querySelector(".line b").textContent; g.append(r); });
@@ -1823,7 +2021,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     const own = el("button", "ownbtn"); own.type = "button";
     const setOwn = () => { const o = owned(c); own.setAttribute("aria-pressed", String(o)); own.textContent = o ? "✓ In my collection" : "I own this"; };
     setOwn();
-    own.addEventListener("click", () => { toggleOwned(c); setOwn(); });
+    own.addEventListener("click", () => { if (owned(c)) removeOwned(c); else ownWithPrice(c, setOwn); setOwn(); });
     wrap.append(card, own);
     return wrap;
   }
@@ -1999,7 +2197,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       const pb = el("button", "btn" + (inPullList(next) ? " on" : ""), inPullList(next) ? "✓ In pull list" : "+ Pull list"); pb.type = "button";
       pb.addEventListener("click", () => { togglePullFor(next); rerender(); });
       const ob = el("button", "btn primary", "I own it"); ob.type = "button";
-      ob.addEventListener("click", () => { addOwned(next); rerender(); });
+      ob.addEventListener("click", () => ownWithPrice(next, rerender));
       acts.append(pb, ob);
       t.append(acts);
       nx.append(t);
@@ -2039,7 +2237,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       pb.addEventListener("click", () => { togglePullFor(c); rerender(); });
       const ob = el("button", "ownchip" + (mine ? " on" : ""), mine ? "✓ Owned" : "I own this"); ob.type = "button";
       ob.setAttribute("aria-pressed", String(mine));
-      ob.addEventListener("click", () => { mine ? removeOwned(c) : addOwned(c); rerender(); });
+      ob.addEventListener("click", () => { if (mine) { removeOwned(c); rerender(); } else ownWithPrice(c, rerender); });
       acts.append(pb, ob);
       t.append(acts);
       r.append(t);
@@ -2215,7 +2413,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       p.order.forEach((k, i) => stores.append(storeLink(k, q, i === 0)));
       it.append(stores);
       const got = el("button", "btn pullgot", "✓ Got it: move to my collection"); got.type = "button";
-      got.addEventListener("click", () => { addOwned(c); toggle(c); });
+      got.addEventListener("click", () => { addOwned(c); toggle(c); askPaid(c); });
       it.append(got);
       list.append(it);
     });
