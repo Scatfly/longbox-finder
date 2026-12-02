@@ -397,6 +397,12 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
 .lottext { display: grid; gap: 3px; min-width: 0; font-size: 13px; }
 .lottext span { color: var(--muted); }
 .coll-group > .grpbtn { display: block; padding: 8px 14px 0; font-size: 12.5px; text-align: left; }
+/* Buy in bundles */
+.gbundles .bundle { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.gbundles .bcovers { display: flex; gap: 6px; align-items: center; }
+.gbundles .bcovers .cthumb { width: 44px; }
+.gbundles .bmore { font-family: var(--mono); font-size: 12px; color: var(--muted); padding-left: 2px; }
+.gbundles .stores { margin-top: 4px; }
 
 /* Phone version additions */
 .keypanel { background: var(--card); border: 2px solid var(--ink); border-radius: 10px; padding: 14px 16px; display: grid; gap: 8px; }
@@ -1145,11 +1151,13 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
   }
 
   // Group comics you already own into one purchase (or edit an existing bundle).
-  function groupSheet(candidates, lot) {
+  // opts.add: the candidates aren't in the collection yet; the ticked ones are added on Save (opts.name, opts.after optional).
+  function groupSheet(candidates, lot, opts) {
+    opts = opts || {};
     const d = sheet();
     const f = el("form");
     f.append(el("h3", null, lot ? "Edit bundle" : "Group as one purchase"),
-      el("div", "sub", "Tick the comics that came together and enter the total you paid."));
+      el("div", "sub", opts.add ? "Untick any you didn't get. The ticked ones go in your collection as one purchase." : "Tick the comics that came together and enter the total you paid."));
     const picks = el("div", "picks");
     const boxes = candidates.map(x => {
       const l = el("label", "opt"); const cb = el("input"); cb.type = "checkbox";
@@ -1162,7 +1170,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     const inLot = candidates.find(x => x.lot);
     const pre = lot || (inLot && lots().get(inLot.lot));
     const nameL = el("label", null, "Bundle name"); const nm = el("input");
-    nm.value = pre ? pre.name : (candidates[0] ? candidates[0].series + " lot" : "Bundle"); nameL.append(nm);
+    nm.value = pre ? pre.name : opts.name ? opts.name : (candidates[0] ? candidates[0].series + " lot" : "Bundle"); nameL.append(nm);
     const totL = el("label", null, "Total paid ($)"); const tot = moneyInput(); tot.value = pre ? pre.paid : ""; totL.append(tot);
     const msg = el("div", "tip"); msg.setAttribute("role", "status");
     const acts = el("div", "acts");
@@ -1180,8 +1188,9 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     f.append(picks, nameL, totL, msg, acts);
     f.addEventListener("submit", e => {
       e.preventDefault();
-      const chosen = boxes.filter(([, cb]) => cb.checked).map(([x]) => x);
+      let chosen = boxes.filter(([, cb]) => cb.checked).map(([x]) => x);
       if (!chosen.length) { msg.textContent = "Tick at least one comic."; return; }
+      if (opts.add) chosen = chosen.map(c => { addOwned(c); return coll.find(x => sameComic(x, c)); }).filter(Boolean);
       const id = lot ? lot.id : newLotId();
       if (lot) lot.items.filter(x => !chosen.includes(x)).forEach(clearLot);
       const name = nm.value.trim() || "Bundle";
@@ -1189,6 +1198,7 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       saveColl(); d.close();
       collState.msg = "Saved " + name + ": " + money(tot.value) + " for " + chosen.length + (chosen.length === 1 ? " comic." : " comics.");
       refreshColl();
+      if (opts.after) opts.after();
     });
     d.append(f);
     openSheet(d, tot);
@@ -2168,6 +2178,88 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
     savePull();
   }
 
+  // ---------- Buy in bundles: guide comics you still need, grouped by series run, to buy as one lot or order ----------
+  // Which volume an issue belongs to (its start year), so X-Men (1991) and X-Men (2010) stay apart.
+  function volStartOf(c) {
+    const y = Number(c.year) || 0;
+    let best = null;
+    if (DATA) Object.values(DATA.characters).forEach(ch => ch.volumes.forEach(v => {
+      if (sname(v.n) !== sname(c.series)) return;
+      v.i.forEach(([num, date]) => {
+        if (normIssue(num) !== normIssue(c.issue)) return;
+        const d = Math.abs((yearIn(date) || v.y) - y);
+        if (d <= 1 && (!best || d < best.d)) best = { d, y: v.y, last: Math.max(...v.i.map(it => issueNum(it[0])).filter(x => x < 1e9)) };
+      });
+    }));
+    return best || { y };
+  }
+  // Runs of back-to-back issue numbers: [72, 73, 74, 75] → one run.
+  function issueRuns(list) {
+    const runs = [];
+    list.forEach(c => {
+      const n = issueNum(c.issue), last = runs[runs.length - 1];
+      if (last && n - issueNum(last[last.length - 1].issue) === 1) last.push(c); else runs.push([c]);
+    });
+    return runs;
+  }
+  function guideBundles(all) {
+    const groups = new Map();
+    all.filter(c => c.format === "single" && c.issue && !owned(c)).forEach(c => {
+      const v = volStartOf(c), k = sname(c.series) + "|" + v.y;
+      if (!groups.has(k)) groups.set(k, { series: c.series, vol: v.y, last: v.last, comics: [] });
+      if (!groups.get(k).comics.some(x => String(x.issue) === String(c.issue))) groups.get(k).comics.push(c);
+    });
+    return [...groups.values()].filter(b => b.comics.length > 1)
+      .map(b => { b.comics.sort((a, c) => issueNum(a.issue) - issueNum(c.issue)); b.runs = issueRuns(b.comics); return b; })
+      .sort((a, b) => b.comics.length - a.comics.length || a.series.localeCompare(b.series));
+  }
+  const runText = r => r.length === 1 ? "#" + r[0].issue : "#" + r[0].issue + "–" + r[r.length - 1].issue;
+  const runQuery = (series, r) => series + " " + (r.length === 1 ? r[0].issue : r[0].issue + "-" + r[r.length - 1].issue);
+
+  function bundleBox(g, all, rerender) {
+    const bundles = guideBundles(all);
+    if (!bundles.length) return null;
+    const st = guideState["bundles:" + g.name] || (guideState["bundles:" + g.name] = { open: false });
+    const d = el("details", "gsec gbundles");
+    d.open = st.open;
+    d.addEventListener("toggle", () => { st.open = d.open; });
+    const n = bundles.reduce((t, b) => t + b.comics.length, 0);
+    const sum = el("summary");
+    sum.append(el("span", "gtitle", "Buy in bundles"), el("span", "pc", bundles.length + " bundles · " + n + " comics"));
+    d.append(sum, el("p", "apps-tip", "Comics you still need from the same series, grouped so you can look for one lot or one order instead of buying each issue. " +
+      "Back-to-back issues often sell together on eBay; check eBay sold to see what a run usually goes for."));
+    bundles.forEach(b => {
+      const card = el("div", "bundle");
+      const covers = el("div", "bcovers");
+      b.comics.slice(0, 4).forEach(c => covers.append(coverThumb(c)));
+      if (b.comics.length > 4) covers.append(el("span", "bmore", "+" + (b.comics.length - 4)));
+      const t = el("div", "gtext");
+      t.append(el("b", null, b.series + " (" + b.vol + ")"),
+        el("span", "tip", b.comics.length + " you still need: " + b.runs.map(runText).join(", ")));
+      const links = el("div", "stores");
+      const whole = b.runs.length === 1 ? runQuery(b.series, b.runs[0]) : b.series + " comic lot";
+      const lnk = (k, q, text, best) => { const a = storeLink(k, q, best); a.lastChild.textContent = text + " ↗"; return a; };
+      links.append(lnk("ebay", whole, b.runs.length === 1 ? "eBay " + runText(b.runs[0]) : "eBay lots", true));
+      b.runs.filter(r => r.length > 1 && b.runs.length > 1).forEach(r => links.append(lnk("ebay", runQuery(b.series, r), "eBay " + runText(r))));
+      // Short series: a complete set is often the easiest buy.
+      // Only for series named after the character (she's in every issue, so the data lists the whole run).
+      if (b.last && b.last <= 12 && b.comics.length < b.last && NAMED_RE.test(b.series)) links.append(lnk("ebay", b.series + " 1-" + b.last, "eBay full set #1–" + b.last));
+      links.append(lnk("ebaySold", whole, "eBay sold"));
+      links.append(lnk("mcs", b.series + " " + b.vol, "MyComicShop (one order)"));
+      const acts = el("div", "gacts");
+      const allIn = b.comics.every(inPullList);
+      const pb = el("button", "linkbtn", allIn ? "✓ All in pull list" : "+ Add all to pull list"); pb.type = "button";
+      pb.addEventListener("click", () => { b.comics.forEach(c => { if (allIn ? inPullList(c) : !inPullList(c)) togglePullFor(c); }); rerender(); });
+      const got = el("button", "ownchip", "I bought this bundle"); got.type = "button";
+      got.addEventListener("click", () => groupSheet(b.comics, null, { add: true, name: b.series + " lot", after: rerender }));
+      acts.append(pb, got);
+      t.append(links, acts);
+      card.append(covers, t);
+      d.append(card);
+    });
+    return d;
+  }
+
   function guideBox(key) {
     const g = GUIDES[key];
     if (!g) return null;
@@ -2205,6 +2297,8 @@ body.in-coll #searchForm, body.in-coll #quick, body.in-coll #keybar, body.in-col
       nx.append(el("b", null, "You own every comic in the " + g.name + " story guide. Nice work!"));
     }
     box.append(nx);
+    const bb = bundleBox(g, all, rerender);
+    if (bb) box.append(bb);
 
     // Sections or one timeline
     const seg = el("div", "seg guide-view");
